@@ -82,7 +82,7 @@ maps are out of date).
 |---|---|
 | reads | the vault's `Projects/` and `Knowledge/`, and the folders you added |
 | writes | `<data>/atlas.config.json` (the folders you added), `<data>/bundle.json` (the index), and `<vault>/Maps/Generated/` |
-| network | `127.0.0.1` only; the page loads nothing from elsewhere |
+| network | `127.0.0.1` only; the page loads nothing from elsewhere, its letters included |
 
 The server sweeps stale maps when the status is read, at most once a minute,
 so a page left open cannot write into the vault at the rate you type.
@@ -95,6 +95,16 @@ so a page left open cannot write into the vault at the rate you type.
 | `/bundle.json` | the index, rebuilt first when its inputs changed |
 | `/status.json` | every part against its input: the index, the maps, the server's own code |
 | `/status-line` | `{ "status": "<one line>" }`, the line Deck shows |
+
+## The page
+
+Plain HTML, CSS and one module in `app/`, no build step. It is dark only. Every
+tag has one colour wherever it appears; red is used for nothing but what is
+stale. In a narrow window the three pages move to the bottom and the list of
+tags to Maps, so the notes come first.
+
+The letters lie in `app/fonts`: Unbounded, Instrument Sans and Silkscreen, each
+under the SIL Open Font License, with its text beside it.
 
 ## Development
 

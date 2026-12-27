@@ -14,7 +14,7 @@ import { bundleStatus, mapsStatus, status } from './freshness.js';
 import { bundleFile } from './config.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 
 /** Fingerprint of the server's own code: after an update, the status says a restart is due. */
 export function codeFingerprint(dir) {

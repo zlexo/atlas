@@ -53,13 +53,12 @@ try {
   const send = (method, params = {}) => new Promise(r => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
 
   async function shot(name, hash) {
     events.length = 0;
     await send('Page.navigate', { url: `${base}/?shot=${name}${hash}` });
     for (let i = 0; i < 100 && !events.includes('Page.loadEventFired'); i++) await wait(50);
-    await wait(500); // the app fetches status and bundle after load
+    await wait(700); // the app fetches status and bundle after load, and its letters
     const r = await send('Page.captureScreenshot', { format: 'png' });
     mkdirSync(OUT, { recursive: true });
     writeFileSync(join(OUT, `${name}.png`), Buffer.from(r.result.data, 'base64'));
