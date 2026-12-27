@@ -2,24 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a101f">
 <title>Atlas</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div id="shell">
   <aside id="rail">
-    <div class="brand"><span class="mark"></span><span class="name">Atlas</span></div>
-    <div id="fresh"></div>
+    <a class="brand" href="#/"><span class="mark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.1 5.550a2 2 0 0 0 1.800 0l3.650-1.830A1 1 0 0 1 21 4.620v12.760a1 1 0 0 1-.55.9l-4.550 2.270a2 2 0 0 1-1.800 0l-4.200-2.100a2 2 0 0 0-1.800 0l-3.650 1.830A1 1 0 0 1 3 19.380V6.620a1 1 0 0 1 .55-.9l4.550-2.270a2 2 0 0 1 1.800 0zM15 5.760v15M9 3.240v15"/></svg></span>Atlas</a>
     <nav id="nav"></nav>
-    <div class="railfoot" id="built"></div>
+    <div id="tags"></div>
+    <div id="fresh"></div>
   </aside>
   <main id="main">
+    <header id="bar"><label class="find"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.700-3.700"/></svg><input id="q" type="search" placeholder="Search the notes" autocomplete="off" spellcheck="false" aria-label="Search the notes"><kbd>/</kbd></label></header>
     <div id="stale" role="alert" hidden></div>
-    <header id="bar">
-      <input id="q" type="search" placeholder="Search the notes" autocomplete="off" spellcheck="false" aria-label="Search">
-      <kbd>/</kbd>
-    </header>
     <div id="view"></div>
   </main>
 </div>

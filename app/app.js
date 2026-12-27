@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const enc = encodeURIComponent;
 const SLOT = String.fromCharCode(1);
-let B = null, S = null;
+let B = null, S = null, TAGS = [], SUITS = new Map();
 
 /* ---------------------------------------------------------------- markdown */
 const byName = name => B.entries.find(e => e.title.toLowerCase() === name.toLowerCase() ||
@@ -43,8 +43,8 @@ function markdown(src) {
       const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
       const head = cells(ln), rows = [];
       for (i += 2; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) rows.push(cells(lines[i]));
-      out.push(`<table><thead><tr>${head.map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>` +
-        rows.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('') + '</tbody></table>');
+      out.push(`<div class="wide"><table><thead><tr>${head.map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>` +
+        rows.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('') + '</tbody></table></div>');
       continue;
     }
     const li = ln.match(/^\s*([-*+]|\d+\.)\s+(.*)$/);
@@ -92,94 +92,99 @@ function search(q) {
   return hits.sort((a, b) => b.score - a.score).slice(0, 50);
 }
 
-function snippet(e, terms) {
-  const body = plain(e.body), low = body.toLowerCase();
-  const first = Math.min(...terms.map(t => { const p = low.indexOf(t); return p < 0 ? Infinity : p; }));
-  const at = isFinite(first) ? Math.max(0, first - 60) : 0;
-  let html = esc((at ? '... ' : '') + body.slice(at, at + 220) + ' ...');
-  for (const t of terms) html = html.replace(new RegExp(`(${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'ig'), '<mark>$1</mark>');
-  return html;
-}
+/* ------------------------------------------------------------------- icons */
+const PATHS = {
+  map: '<path d="M14.1 5.550a2 2 0 0 0 1.800 0l3.650-1.830A1 1 0 0 1 21 4.620v12.760a1 1 0 0 1-.55.9l-4.550 2.270a2 2 0 0 1-1.800 0l-4.200-2.100a2 2 0 0 0-1.800 0l-3.650 1.830A1 1 0 0 1 3 19.380V6.620a1 1 0 0 1 .55-.9l4.550-2.270a2 2 0 0 1 1.800 0zM15 5.760v15M9 3.240v15"/>',
+  notes: '<path d="M14.500 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.500zM14 2v6h6M8 13h8M8 17h5"/>',
+  twice: '<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M16 8V6a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v7a3 3 0 0 0 3 3h2"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.700-3.700"/>', check: '<path d="M20 6 9 17l-5-5"/>', warn: '<path d="M12 8v5M12 16.500v.01M10.300 3.900 2.500 17.500A2 2 0 0 0 4.200 20.500h15.600a2 2 0 0 0 1.700-3L13.700 3.900a2 2 0 0 0-3.400 0z"/>',
+};
+const icon = (n, more = '') => `<svg class="ic ${more}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[n]}</svg>`;
 
 /* ------------------------------------------------------------------- views */
-// Folders by their last name; the full path is in the tooltip.
-const folder = d => d.split('/').filter(Boolean).pop() ?? d;
-const where = e => `${e.sourceLabel} · ${e.provenance.path}${e.provenance.commit ? ` @ ${e.provenance.commit}` : ''}`;
-const row = (e, extra = '') => `<a class="result" href="#/note/${enc(e.id)}"><div class="rt">${esc(e.title)}</div>` +
-  `<div class="rp">${esc(where(e))}</div>${extra}</a>`;
 const tagCounts = () => {
   const t = {};
   for (const e of B.entries) for (const g of e.tags) t[g] = (t[g] || 0) + 1;
   return Object.entries(t).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 };
+/** Every tag has one colour, the same everywhere, by how often it is used. */
+const suit = t => `--c:var(--suit-${(SUITS.get(t) ?? 0) % 8})`;
+const chip = t => `<a class="tag" style="${suit(t)}" href="#/tag/${enc(t)}">#${esc(t)}</a>`;
 const pairs = () => B.duplicates.exact.length + B.duplicates.near.length;
+// Folders by their last name; the full path is in the tooltip.
+const folder = d => d.split('/').filter(Boolean).pop() ?? d;
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const topOf = (title, line) => `<div class="head"><h1>${title}</h1>${line ? `<p>${line}</p>` : ''}</div>`;
+const where = e => `${e.provenance.dir}/${e.provenance.path}${e.provenance.commit ? ` @ ${e.provenance.commit}` : ''}`;
+/** The file a note comes from, and its folder when there are several. */
+const from = e => `<span class="path" title="${esc(where(e))}">${icon('notes')}<span>${B.sources.length > 1 ? `<b>${esc(e.sourceLabel)}</b> · ` : ''}${esc(e.provenance.path)}</span></span>`;
+const row = (e, extra = '') => `<article class="card"><a class="open" href="#/note/${enc(e.id)}"><h3>${esc(e.title)}</h3>${extra}${from(e)}</a><div class="tags">${e.tags.map(chip).join('')}</div></article>`;
 
 function viewNotes() {
-  return `<p class="eyebrow">Notes</p><h1 class="page">${B.entries.length} notes in the index</h1>` +
-    B.sources.map(s => {
-      const list = B.entries.filter(e => e.source === s.id).sort((a, b) => a.provenance.path.localeCompare(b.provenance.path));
-      return `<h2 class="sect">${esc(s.label)} <span class="n">${list.length}</span></h2>` +
-        `<p class="src" title="${esc(s.dir)}">${esc(folder(s.dir))} · ${s.globs.map(esc).join(', ')}</p>${list.map(e => row(e)).join('') || '<p class="empty">Nothing here yet.</p>'}`;
-    }).join('');
+  const several = B.sources.length > 1;
+  return topOf(count(B.entries.length, 'note'), `${several ? `From ${B.sources.length} folders. ` : ''}Every one says which file it comes from.`) + B.sources.map(s => {
+    const list = B.entries.filter(e => e.source === s.id).sort((a, b) => a.provenance.path.localeCompare(b.provenance.path));
+    const top = e => (e.provenance.path.includes('/') ? e.provenance.path.split('/')[0] : ''), places = [...new Set(list.map(top))];
+    return (several ? `<h2 class="source" title="${esc(s.dir)}">${esc(s.label)} <small>${list.length}</small></h2>` : '') +
+      (places.map(p => {
+        const here = list.filter(e => top(e) === p);
+        return `${p ? `<h2 class="sect">${esc(p)} <small>${here.length}</small></h2>` : ''}<div class="grid">${here.map(e => row(e)).join('')}</div>`;
+      }).join('') || '<p class="empty">Nothing here yet.</p>') +
+      `<p class="reads" title="${esc(s.dir)}">Atlas reads ${s.globs.map(esc).join(' and ')} in ${esc(folder(s.dir))}.</p>`;
+  }).join('');
 }
 
 function viewNote(id) {
   const e = B.entries.find(x => x.id === id);
   if (!e) return '<p class="empty">Not in the index.</p>';
-  const tags = e.tags.map(t => `<a class="tag" href="#/tag/${enc(t)}">#${esc(t)}</a>`).join('');
-  return `<p class="eyebrow">${esc(e.sourceLabel)}</p><div class="prov" title="${esc(e.provenance.dir)}">${esc(folder(e.provenance.dir))}/${esc(e.provenance.path)}` +
-    ` · ${e.provenance.commit ? `commit ${esc(e.provenance.commit)}` : 'not in git'} · ${e.words} words</div>` +
-    `<div class="tagline">${tags}</div><article class="doc">${markdown(e.body)}</article>`;
+  const titled = e.headings.some(h => h.depth === 1); // a note without a heading of its own still gets its name
+  return `<div class="from" title="${esc(where(e))}"><span class="face">${icon('notes')}</span><div><b>${esc(folder(e.provenance.dir))}/${esc(e.provenance.path)}</b>` +
+    `<small>${e.provenance.commit ? `Read at commit ${esc(e.provenance.commit)}` : 'Not in git'}, ${count(e.words, 'word')}</small></div></div>` +
+    `<article class="doc">${titled ? '' : `<h1>${esc(e.title)}</h1>`}${markdown(e.body)}</article><div class="tags">${e.tags.map(chip).join('')}</div>`;
 }
 
-function viewMaps() {
-  return `<p class="eyebrow">Maps</p><h1 class="page">Tags</h1><p class="lede">Every tag in the index. In the vault, ` +
-    `<code>atlas moc</code> writes a map for each tag on at least three notes into <code>Maps/Generated</code>.</p>` +
-    `<div class="tagline">${tagCounts().map(([t, n]) => `<a class="tag" href="#/tag/${enc(t)}">#${esc(t)} <span class="n">${n}</span></a>`).join('')}</div>`;
-}
+const viewMaps = () => topOf('Maps', TAGS.length ? 'One for every tag, with the notes that carry it. A tag on three notes or more also gets a map in your vault, in <code>Maps/Generated</code>.' : 'No note has a tag yet. Atlas reads them from the <code>tags:</code> at the top of a note.') +
+  `<div class="grid maps">${TAGS.map(([t, n]) => `<a class="map" style="${suit(t)}" href="#/tag/${enc(t)}"><b>#${esc(t)}</b><span>${B.entries.filter(e => e.tags.includes(t)).map(e => esc(e.title)).slice(0, 4).join(', ')}${n > 4 ? ` and ${n - 4} more` : ''}</span><i>${count(n, 'note')}</i></a>`).join('')}</div>`;
 
-const viewTag = t => `<p class="eyebrow">Map</p><h1 class="page">#${esc(t)}</h1>` +
-  B.entries.filter(e => e.tags.includes(t)).sort((a, b) => a.title.localeCompare(b.title)).map(e => row(e)).join('');
+const viewTag = t => { const list = B.entries.filter(e => e.tags.includes(t)).sort((a, b) => a.title.localeCompare(b.title)); return `<div class="head" style="${suit(t)}"><h1 class="own">#${esc(t)}</h1><p>${list.length ? count(list.length, 'note') : 'No note has this tag.'}</p></div><div class="grid">${list.map(e => row(e)).join('')}</div>`; };
 
 function viewDuplicates() {
-  const name = id => { const e = B.entries.find(x => x.id === id); return e ? `<a href="#/note/${enc(id)}">${esc(e.title)}</a>` : esc(id); };
-  const d = B.duplicates;
-  return `<p class="eyebrow">Duplicates</p><h1 class="page">${pairs() ? `${pairs()} to merge` : 'No duplicates'}</h1>` +
-    `<p class="lede">Two copies is how notes start contradicting each other. Merge them, or make one point at the other.</p>` +
-    (d.exact.length ? `<h2 class="sect">Identical</h2><ul class="dups">${d.exact.map(g => `<li>${g.map(name).join(' = ')}</li>`).join('')}</ul>` : '') +
-    (d.near.length ? `<h2 class="sect">Near</h2><table class="dups"><thead><tr><th>Score</th><th>Note</th><th>Note</th></tr></thead><tbody>` +
-      d.near.map(p => `<tr><td class="num">${p.score.toFixed(3)}</td><td>${name(p.a)}</td><td>${name(p.b)}</td></tr>`).join('') + '</tbody></table>' : '');
+  const d = B.duplicates, of = id => B.entries.find(x => x.id === id), side = id => { const e = of(id); return e ? `<a href="#/note/${enc(id)}"><b>${esc(e.title)}</b>${from(e)}</a>` : esc(id); };
+  return topOf(pairs() ? `${pairs()} to merge` : 'No duplicates', pairs() ? 'Two notes that say the same soon say different things. Merge them, or let one point at the other.' : 'No two notes say the same.') +
+    [...d.exact.map(ids => [100, ids]), ...d.near.map(p => [Math.min(99, Math.round(p.score * 100)), [p.a, p.b]])]
+      .map(([much, ids]) => `<div class="twin"><div class="much"><strong>${much}%</strong>the same</div><div class="sides">${ids.map(side).join('')}</div></div>`).join('');
+}
+
+/** The words around what was found, without the title, from one whole word to another. */
+function around(e, terms) {
+  const body = plain(e.body.replace(/^\s*#\s.*$/m, '')).replace(/-{3,}/g, ' ').replace(/\s+/g, ' ').trim(), low = body.toLowerCase(), hits = terms.map(t => low.indexOf(t)).filter(p => p >= 0), first = hits.length ? Math.min(...hits) : 0;
+  const a = first > 70 ? body.indexOf(' ', first - 60) + 1 : 0, z = body.length > a + 190 ? body.lastIndexOf(' ', a + 190) : body.length;
+  return terms.reduce((html, t) => html.replace(new RegExp(`(${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'ig'), '<mark>$1</mark>'), esc(`${a ? '... ' : ''}${body.slice(a, z)}${z < body.length ? ' ...' : ''}`));
 }
 
 function viewSearch(q) {
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean), hits = search(q);
-  return `<p class="eyebrow">Search</p><h1 class="page">${hits.length} result${hits.length === 1 ? '' : 's'}</h1>` +
-    hits.map(h => row(h.e, `<div class="rs">${snippet(h.e, terms)}</div>`)).join('');
+  return topOf(hits.length ? count(hits.length, 'result') : 'Nothing found', hits.length ? '' : 'No note has all of these words.') + `<div class="grid one">${hits.map(h => row(h.e, `<p>${around(h.e, terms)}</p>`)).join('')}</div>`;
 }
 
 /* ------------------------------------------------------------- freshness */
+/** In plain words while all is well; what is stale keeps the server's own words, they name the reason. */
+const FINE = { bundle: a => `${count(a.entries ?? 0, 'note')}, none of them changed`, maps: () => 'As new as the notes', server: () => 'Runs the newest code' };
+const says = a => (a.lastError ? 'The last rebuild failed' : a.fresh && FINE[a.id] ? FINE[a.id](a) : a.reason[0].toUpperCase() + a.reason.slice(1));
+
 function renderFreshness() {
-  const banner = $('#stale');
-  if (!S) {
-    banner.hidden = false;
-    banner.innerHTML = '<b>Freshness unknown.</b> The server did not answer <code>/status.json</code>.';
-    $('#fresh').innerHTML = '';
-    return;
-  }
-  $('#fresh').innerHTML = S.artifacts.map(a => `<div class="freshrow ${a.fresh ? '' : 'stale'}" title="${esc(a.lastError ?? a.reason)}">` +
-    `<span class="dot"></span><div><span class="fl">${esc(a.label)}</span><div class="fr">${esc(a.lastError ? 'rebuild failed' : a.reason)}</div></div></div>`).join('');
-  const bad = S.artifacts.filter(a => !a.fresh);
-  banner.hidden = !bad.length;
-  banner.innerHTML = bad.length ? `<b>${bad.length === 1 ? 'Something here is stale.' : `${bad.length} things here are stale.`}</b> ` +
-    bad.map(a => `${esc(a.label)}: ${esc(a.lastError ?? a.reason)}`).join(' · ') : '';
+  const banner = $('#stale'), bad = S ? S.artifacts.filter(a => !a.fresh) : [];
+  $('#fresh').innerHTML = S ? `<button class="state ${bad.length ? 'stale' : ''}" aria-expanded="false">${icon(bad.length ? 'warn' : 'check')}<span>${bad.length ? 'Out of date' : 'Up to date'}</span></button><div class="rows">${S.artifacts.map(a => `<div class="freshrow ${a.fresh ? '' : 'stale'}" title="${esc(a.lastError ?? a.reason)}"><b>${esc(a.label)}</b><span>${esc(says(a))}</span></div>`).join('')}<p id="built"></p></div>` : '';
+  $('#fresh .state')?.addEventListener('click', (e) => { const open = $('#fresh').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', open); });
+  banner.hidden = !!S && !bad.length;
+  banner.innerHTML = !S ? `${icon('warn')}<div><b>Nobody knows how fresh this is.</b> The server did not answer.</div>` : bad.length ? `${icon('warn')}<div><b>${bad.length === 1 ? 'Something here is out of date.' : `${bad.length} things here are out of date.`}</b> ${bad.map(a => `${esc(a.label)}: ${esc(a.lastError ?? a.reason)}`).join('. ')}</div>` : '';
 }
 
 function renderRail(active) {
-  const link = (href, label, n) => `<a href="${href}" class="${active === href ? 'on' : ''}"><span>${label}</span>${n != null ? `<span class="n">${n}</span>` : ''}</a>`;
-  $('#nav').innerHTML = `<div class="navgroup">${link('#/', 'Notes', B.entries.length)}${link('#/maps', 'Maps', tagCounts().length)}` +
-    `${link('#/duplicates', 'Duplicates', pairs())}</div><div class="navgroup"><h4>Tags</h4>` +
-    tagCounts().slice(0, 8).map(([t, n]) => link(`#/tag/${enc(t)}`, `#${esc(t)}`, n)).join('') + '</div>';
-  $('#built').textContent = `built ${new Date(B.builtAt).toLocaleString()}`;
+  const link = (href, label, n, sign, on = active === href) => `<a href="${href}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${sign}<span>${label}</span>${n ? `<i>${n}</i>` : ''}</a>`;
+  $('#nav').innerHTML = link('#/', 'Notes', B.entries.length, icon('notes'), active === '#/' || active === '#/note' || active === '#/search') + link('#/maps', 'Maps', TAGS.length, icon('map'), active === '#/maps' || active.startsWith('#/tag')) + link('#/duplicates', 'Duplicates', pairs(), icon('twice'));
+  $('#tags').innerHTML = !TAGS.length ? '' : `<h4>Tags</h4>${TAGS.slice(0, 8).map(([t, n]) => `<a style="${suit(t)}" href="#/tag/${enc(t)}" class="${active === `#/tag/${enc(t)}` ? 'on' : ''}"><u></u><span>${esc(t)}</span><i>${n}</i></a>`).join('')}`;
+  if ($('#built')) $('#built').textContent = `Made ${new Date(B.builtAt).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`;
 }
 
 function route() {
@@ -191,6 +196,7 @@ function route() {
   if (head !== 'search' && q) $('#q').value = '';
   if (head === 'search' && !q) $('#q').value = arg; // a search opened from a link
   renderRail(head === 'tag' ? location.hash : `#/${head}`);
+  $('#fresh').classList.remove('open');
   $('#view').innerHTML = html;
   window.scrollTo(0, 0);
 }
@@ -198,9 +204,11 @@ function route() {
 async function boot() {
   try { S = await (await fetch('/status.json')).json(); } catch { S = null; }
   renderFreshness();
-  const r = await fetch('/bundle.json');
-  if (!r.ok) { $('#view').innerHTML = `<p class="empty">No index yet: ${esc(await r.text())}</p>`; return; }
+  const r = await fetch('/bundle.json').catch(() => null);
+  if (!r?.ok) { $('#view').innerHTML = topOf('No index yet') + `<p class="empty">${esc(r ? await r.text() : 'The server did not answer.')}</p>`; return; }
   B = await r.json();
+  TAGS = tagCounts();
+  SUITS = new Map(TAGS.map(([t], i) => [t, i]));
   $('#q').addEventListener('input', e => { location.hash = e.target.value.trim() ? `#/search/${enc(e.target.value.trim())}` : '#/'; });
   document.addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== $('#q')) { e.preventDefault(); $('#q').focus(); } });
   window.addEventListener('hashchange', route);
